@@ -1,0 +1,2 @@
+DROP INDEX IF EXISTS memories_cmd_idx;
+ALTER TABLE memories DROP COLUMN IF EXISTS cmd;
