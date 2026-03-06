@@ -46,6 +46,7 @@ func (s *Server) registerTools() {
 			mcp.WithString("content", mcp.Required(), mcp.Description("The content to remember")),
 			mcp.WithString("summary", mcp.Description("A short summary of the content")),
 			mcp.WithArray("tags", mcp.Description("Tags to categorize this memory")),
+			mcp.WithString("cmd", mcp.Description("The AI command or tool name that triggered this memory (e.g. 'summarize', 'plan', 'debug')")),
 		),
 		s.handleStoreMemory,
 	)
@@ -91,6 +92,12 @@ func (s *Server) registerTools() {
 func (s *Server) handleStoreMemory(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	content, _ := req.Params.Arguments["content"].(string)
 	summary, _ := req.Params.Arguments["summary"].(string)
+	cmd, _ := req.Params.Arguments["cmd"].(string)
+
+	// Default cmd to the tool name if caller didn't specify
+	if cmd == "" {
+		cmd = "store_memory"
+	}
 
 	var tags []string
 	if raw, ok := req.Params.Arguments["tags"].([]interface{}); ok {
@@ -105,6 +112,7 @@ func (s *Server) handleStoreMemory(ctx context.Context, req mcp.CallToolRequest)
 		Content: content,
 		Summary: summary,
 		Tags:    tags,
+		Cmd:     cmd,
 	})
 	if err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("store failed: %v", err)), nil
