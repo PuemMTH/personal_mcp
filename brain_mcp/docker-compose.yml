@@ -65,5 +65,16 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  monitoring:
+    build:
+      context: ./monitoring
+    environment:
+      API_URL: http://api:8080
+    ports:
+      - "${MONITOR_PORT:-3000}:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
 volumes:
   postgres_data:

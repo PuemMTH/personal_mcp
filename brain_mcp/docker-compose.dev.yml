@@ -24,5 +24,17 @@ services:
       - ${OLLAMA_HOST_DIR:-~/.ollama}:/root/.ollama
     restart: unless-stopped
 
+  # Serves the monitoring dashboard and proxies /api/ → local Go API (port 8080)
+  monitoring:
+    build:
+      context: ./monitoring
+    environment:
+      API_URL: http://host.docker.internal:8080
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${MONITOR_PORT:-3000}:80"
+    restart: unless-stopped
+
 volumes:
   postgres_dev_data:
