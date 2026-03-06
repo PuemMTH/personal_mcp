@@ -1,4 +1,4 @@
-.PHONY: help dev up down build migrate lint test tidy ollama-pull
+.PHONY: help dev up down build migrate lint test tidy ollama-pull monitor
 
 OLLAMA_MODEL ?= nomic-embed-text
 
@@ -18,6 +18,7 @@ help:
 	@echo "  tidy         go mod tidy"
 	@echo "  lint         golangci-lint run"
 	@echo "  test         go test ./..."
+	@echo "  monitor      Start monitoring dashboard container (dev mode)"
 
 # ── Development ──────────────────────────────────────────────────────────────
 
@@ -36,6 +37,10 @@ dev-api: dev-db
 
 dev-mcp: dev-db
 	OLLAMA_BASE_URL=http://localhost:11434 go run ./cmd/mcp
+
+monitor:
+	docker compose -f docker-compose.dev.yml up -d monitoring --build
+	@echo "Monitoring dashboard: http://localhost:$${MONITOR_PORT:-3000}"
 
 # ── Migrations ────────────────────────────────────────────────────────────────
 
