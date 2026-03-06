@@ -7,20 +7,22 @@ import (
 )
 
 type Memory struct {
-	ID        string         `json:"id"`
-	Content   string         `json:"content"`
-	Summary   string         `json:"summary,omitempty"`
-	Tags      []string       `json:"tags,omitempty"`
+	ID        string          `json:"id"`
+	Content   string          `json:"content"`
+	Summary   string          `json:"summary,omitempty"`
+	Tags      []string        `json:"tags,omitempty"`
+	Cmd       string          `json:"cmd,omitempty"`
 	Embedding pgvector.Vector `json:"-"`
-	Metadata  map[string]any `json:"metadata,omitempty"`
-	CreatedAt time.Time      `json:"created_at"`
-	UpdatedAt time.Time      `json:"updated_at"`
+	Metadata  map[string]any  `json:"metadata,omitempty"`
+	CreatedAt time.Time       `json:"created_at"`
+	UpdatedAt time.Time       `json:"updated_at"`
 }
 
 type CreateMemoryInput struct {
 	Content   string         `json:"content"`
 	Summary   string         `json:"summary,omitempty"`
 	Tags      []string       `json:"tags,omitempty"`
+	Cmd       string         `json:"cmd,omitempty"`
 	Embedding []float32      `json:"embedding,omitempty"`
 	Metadata  map[string]any `json:"metadata,omitempty"`
 }

@@ -26,17 +26,17 @@ func (r *MemoryRepository) Create(ctx context.Context, input *domain.CreateMemor
 	}
 
 	row := r.db.Pool.QueryRow(ctx, `
-		INSERT INTO memories (content, summary, tags, embedding, metadata)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, content, summary, tags, metadata, created_at, updated_at
-	`, input.Content, input.Summary, input.Tags, embedding, input.Metadata)
+		INSERT INTO memories (content, summary, tags, cmd, embedding, metadata)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		RETURNING id, content, summary, tags, cmd, metadata, created_at, updated_at
+	`, input.Content, input.Summary, input.Tags, input.Cmd, embedding, input.Metadata)
 
 	return scanMemory(row)
 }
 
 func (r *MemoryRepository) GetByID(ctx context.Context, id string) (*domain.Memory, error) {
 	row := r.db.Pool.QueryRow(ctx, `
-		SELECT id, content, summary, tags, metadata, created_at, updated_at
+		SELECT id, content, summary, tags, cmd, metadata, created_at, updated_at
 		FROM memories WHERE id = $1
 	`, id)
 
@@ -53,7 +53,7 @@ func (r *MemoryRepository) List(ctx context.Context, limit, offset int) ([]*doma
 	}
 
 	rows, err := r.db.Pool.Query(ctx, `
-		SELECT id, content, summary, tags, metadata, created_at, updated_at
+		SELECT id, content, summary, tags, cmd, metadata, created_at, updated_at
 		FROM memories
 		ORDER BY created_at DESC
 		LIMIT $1 OFFSET $2
@@ -79,7 +79,7 @@ func (r *MemoryRepository) SearchBySimilarity(ctx context.Context, input *domain
 	vec := pgvector.NewVector(input.Embedding)
 
 	rows, err := r.db.Pool.Query(ctx, `
-		SELECT id, content, summary, tags, metadata, created_at, updated_at,
+		SELECT id, content, summary, tags, cmd, metadata, created_at, updated_at,
 		       (embedding <=> $1) AS distance
 		FROM memories
 		WHERE embedding IS NOT NULL
@@ -94,13 +94,17 @@ func (r *MemoryRepository) SearchBySimilarity(ctx context.Context, input *domain
 	var results []*domain.SearchResult
 	for rows.Next() {
 		m := &domain.Memory{}
+		var cmd *string
 		var distance float64
 		if err := rows.Scan(
-			&m.ID, &m.Content, &m.Summary, &m.Tags,
+			&m.ID, &m.Content, &m.Summary, &m.Tags, &cmd,
 			&m.Metadata, &m.CreatedAt, &m.UpdatedAt,
 			&distance,
 		); err != nil {
 			return nil, err
+		}
+		if cmd != nil {
+			m.Cmd = *cmd
 		}
 		results = append(results, &domain.SearchResult{Memory: m, Distance: distance})
 	}
@@ -118,15 +122,18 @@ func (r *MemoryRepository) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// scanMemory scans a single row into a Memory struct.
 func scanMemory(row pgx.Row) (*domain.Memory, error) {
 	m := &domain.Memory{}
+	var cmd *string
 	err := row.Scan(
-		&m.ID, &m.Content, &m.Summary, &m.Tags,
+		&m.ID, &m.Content, &m.Summary, &m.Tags, &cmd,
 		&m.Metadata, &m.CreatedAt, &m.UpdatedAt,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("scan memory: %w", err)
+	}
+	if cmd != nil {
+		m.Cmd = *cmd
 	}
 	return m, nil
 }
@@ -135,11 +142,15 @@ func collectMemories(rows pgx.Rows) ([]*domain.Memory, error) {
 	var memories []*domain.Memory
 	for rows.Next() {
 		m := &domain.Memory{}
+		var cmd *string
 		if err := rows.Scan(
-			&m.ID, &m.Content, &m.Summary, &m.Tags,
+			&m.ID, &m.Content, &m.Summary, &m.Tags, &cmd,
 			&m.Metadata, &m.CreatedAt, &m.UpdatedAt,
 		); err != nil {
 			return nil, err
+		}
+		if cmd != nil {
+			m.Cmd = *cmd
 		}
 		memories = append(memories, m)
 	}
