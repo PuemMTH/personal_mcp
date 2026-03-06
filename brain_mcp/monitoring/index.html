@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>brain_mcp · monitor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.3/dist/cdn.min.js"></script>
+  <style>
+    [x-cloak] { display: none !important; }
+    .line-clamp-3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: #0f0f17; }
+    ::-webkit-scrollbar-thumb { background: #374151; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #4b5563; }
+  </style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen antialiased" x-data="monitor()" x-init="init()" x-cloak>
+
+  <!-- ── Header ── -->
+  <header class="sticky top-0 z-20 bg-gray-900/95 backdrop-blur border-b border-gray-800 px-6 py-3">
+    <div class="max-w-7xl mx-auto flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <span class="text-xl">🧠</span>
+        <span class="font-semibold tracking-tight">brain_mcp</span>
+        <span class="text-gray-600 text-sm font-normal">/ monitor</span>
+      </div>
+      <div class="flex items-center gap-4 text-sm">
+        <!-- health dot -->
+        <div class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full transition-colors"
+            :class="health === true ? 'bg-emerald-400 shadow-[0_0_6px_#34d399]' : health === false ? 'bg-red-500' : 'bg-gray-600'"></span>
+          <span class="text-gray-400 text-xs"
+            x-text="health === true ? 'online' : health === false ? 'offline' : 'checking'"></span>
+        </div>
+        <!-- live toggle -->
+        <button @click="autoRefresh = !autoRefresh"
+          class="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-colors"
+          :class="autoRefresh ? 'bg-indigo-600/90 text-indigo-100' : 'bg-gray-800 text-gray-500'">
+          <svg class="w-3 h-3" :class="autoRefresh ? 'animate-spin' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+          </svg>
+          <span x-text="autoRefresh ? 'Live' : 'Paused'"></span>
+        </button>
+        <span class="text-gray-700 text-xs hidden sm:block"
+          x-text="lastUpdated ? 'updated ' + lastUpdated : ''"></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-6 py-6 space-y-6">
+
+    <!-- ── Stat cards ── -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      <div class="bg-gray-900 border border-gray-800 rounded-xl p-4">
+        <p class="text-gray-500 text-xs uppercase tracking-widest mb-2">Memories</p>
+        <p class="text-3xl font-bold text-indigo-400" x-text="totalCount"></p>
+      </div>
+      <div class="bg-gray-900 border border-gray-800 rounded-xl p-4">
+        <p class="text-gray-500 text-xs uppercase tracking-widest mb-2">Unique Tags</p>
+        <p class="text-3xl font-bold text-purple-400" x-text="uniqueTagCount"></p>
+      </div>
+      <div class="bg-gray-900 border border-gray-800 rounded-xl p-4">
+        <p class="text-gray-500 text-xs uppercase tracking-widest mb-2">With Cmd</p>
+        <p class="text-3xl font-bold text-teal-400" x-text="withCmdCount"></p>
+      </div>
+      <div class="bg-gray-900 border border-gray-800 rounded-xl p-4">
+        <p class="text-gray-500 text-xs uppercase tracking-widest mb-1">Latest</p>
+        <p class="text-sm text-gray-300 mt-1 truncate leading-tight"
+          x-text="memories[0]?.summary || memories[0]?.content?.slice(0,55) || '—'"></p>
+      </div>
+    </div>
+
+    <!-- ── Search bar ── -->
+    <div class="flex gap-2">
+      <div class="relative flex-1">
+        <input x-model="searchQuery"
+          @keyup.enter="doSearch()"
+          type="text"
+          placeholder="Semantic search across memories…"
+          class="w-full bg-gray-900 border border-gray-700 rounded-xl px-4 py-2.5 text-sm
+                 focus:outline-none focus:border-indigo-500 placeholder-gray-600 pr-10 transition-colors" />
+        <button @click="doSearch()" class="absolute right-3 top-2.5 text-gray-600 hover:text-gray-300 transition-colors">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+          </svg>
+        </button>
+      </div>
+      <button x-show="isSearchMode" @click="clearSearch()"
+        class="px-4 py-2.5 bg-gray-800 hover:bg-gray-700 rounded-xl text-sm text-gray-400 transition-colors whitespace-nowrap">
+        ✕ Clear
+      </button>
+      <button @click="reloadAll()"
+        class="px-3 py-2.5 bg-gray-800 hover:bg-gray-700 rounded-xl text-gray-400 transition-colors" title="Refresh">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- ── Tag cloud ── -->
+    <div x-show="tagCloud.length > 0 && !isSearchMode" class="flex flex-wrap items-center gap-2">
+      <span class="text-xs text-gray-600">Filter:</span>
+      <template x-for="tag in tagCloud" :key="tag.name">
+        <button @click="toggleTag(tag.name)"
+          class="px-2.5 py-0.5 rounded-full text-xs transition-colors"
+          :class="selectedTag === tag.name
+            ? 'bg-indigo-600 text-white'
+            : 'bg-gray-800 text-gray-400 hover:bg-gray-700 hover:text-gray-200'">
+          <span x-text="tag.name"></span>
+          <span class="opacity-60 ml-0.5" x-text="`(${tag.count})`"></span>
+        </button>
+      </template>
+      <button x-show="selectedTag" @click="selectedTag = ''"
+        class="text-xs text-gray-600 hover:text-gray-400 transition-colors">× clear</button>
+    </div>
+
+    <!-- ── Error banner ── -->
+    <div x-show="error" x-transition
+      class="bg-red-950/50 border border-red-800/60 rounded-xl px-4 py-3 text-red-400 text-sm flex items-center gap-2">
+      <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M21 12A9 9 0 113 12a9 9 0 0118 0z"/>
+      </svg>
+      <span x-text="error"></span>
+    </div>
+
+    <!-- ── Search result label ── -->
+    <div x-show="isSearchMode && !loading" class="flex items-center gap-2 text-sm text-gray-500">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+          d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+      </svg>
+      Results for "<span class="text-gray-300" x-text="activeQuery"></span>"
+      — <span x-text="displayList.length"></span> match<span x-show="displayList.length !== 1">es</span>
+    </div>
+
+    <!-- ── Loading spinner ── -->
+    <div x-show="loading" class="flex justify-center py-16">
+      <div class="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+    </div>
+
+    <!-- ── Memory cards ── -->
+    <div x-show="!loading" class="space-y-3">
+      <template x-for="item in displayList" :key="itemID(item)">
+        <div class="group bg-gray-900 border border-gray-800 hover:border-gray-700 rounded-xl p-4 transition-all">
+          <div class="flex items-start gap-4">
+            <div class="flex-1 min-w-0 space-y-1.5">
+
+              <!-- summary -->
+              <p x-show="itemSummary(item)"
+                class="font-medium text-gray-200 leading-snug truncate"
+                x-text="itemSummary(item)"></p>
+
+              <!-- content -->
+              <p class="text-sm text-gray-400 line-clamp-3 leading-relaxed"
+                x-text="itemContent(item)"></p>
+
+              <!-- meta -->
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-0.5">
+
+                <!-- tags -->
+                <template x-for="tag in itemTags(item)" :key="tag">
+                  <span class="px-2 py-0.5 rounded-full text-xs bg-indigo-950 text-indigo-300 border border-indigo-900/60"
+                    x-text="tag"></span>
+                </template>
+
+                <!-- cmd -->
+                <span x-show="itemCmd(item)"
+                  class="px-2 py-0.5 rounded-full text-xs bg-teal-950 text-teal-300 border border-teal-900/60"
+                  x-text="itemCmd(item)"></span>
+
+                <!-- distance (search mode) -->
+                <span x-show="item.distance !== undefined"
+                  class="px-2 py-0.5 rounded-full text-xs bg-purple-950 text-purple-300 border border-purple-900/60"
+                  x-text="`dist ${item.distance?.toFixed(4)}`"></span>
+
+                <!-- date -->
+                <span class="text-xs text-gray-600 ml-auto shrink-0"
+                  x-text="relativeTime(itemCreatedAt(item))"></span>
+              </div>
+            </div>
+
+            <!-- delete btn -->
+            <button @click="promptDelete(itemID(item))"
+              title="Delete"
+              class="opacity-0 group-hover:opacity-100 transition-opacity text-gray-700 hover:text-red-400 shrink-0 mt-0.5 p-1 rounded-lg hover:bg-red-950/40">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </template>
+
+      <!-- empty state -->
+      <div x-show="displayList.length === 0 && !loading && !error"
+        class="flex flex-col items-center py-20 text-gray-700">
+        <span class="text-5xl mb-4">🧠</span>
+        <p class="text-sm" x-text="isSearchMode ? 'No results found' : 'No memories stored yet'"></p>
+      </div>
+    </div>
+
+    <!-- ── Load more ── -->
+    <div x-show="!isSearchMode && canLoadMore && !loading" class="flex justify-center">
+      <button @click="loadMore()"
+        class="px-6 py-2.5 bg-gray-800 hover:bg-gray-700 rounded-xl text-sm text-gray-400 transition-colors">
+        Load more
+      </button>
+    </div>
+
+  </main>
+
+  <!-- ── Delete confirm modal ── -->
+  <div x-show="pendingDelete" x-cloak
+    class="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+    @click.self="pendingDelete = null">
+    <div x-show="pendingDelete" x-transition:enter="transition ease-out duration-150"
+      x-transition:enter-start="opacity-0 scale-95" x-transition:enter-end="opacity-100 scale-100"
+      class="bg-gray-900 border border-gray-700 rounded-2xl p-6 max-w-sm w-full shadow-2xl">
+      <h3 class="font-semibold text-gray-100 mb-1">Delete this memory?</h3>
+      <p class="text-gray-500 text-sm mb-5">This action cannot be undone.</p>
+      <div class="flex gap-3">
+        <button @click="pendingDelete = null"
+          class="flex-1 px-4 py-2 bg-gray-800 hover:bg-gray-700 rounded-xl text-sm transition-colors">
+          Cancel
+        </button>
+        <button @click="confirmDelete()"
+          class="flex-1 px-4 py-2 bg-red-700 hover:bg-red-600 rounded-xl text-sm font-semibold transition-colors">
+          Delete
+        </button>
+      </div>
+    </div>
+  </div>
+
+<script>
+function monitor() {
+  return {
+    // state
+    memories: [],
+    searchResults: [],
+    isSearchMode: false,
+    activeQuery: '',
+    searchQuery: '',
+    selectedTag: '',
+    loading: false,
+    error: null,
+    health: null,
+    autoRefresh: true,
+    lastUpdated: null,
+    pendingDelete: null,
+    offset: 0,
+    pageSize: 50,
+    canLoadMore: false,
+    _timer: null,
+
+    // ── lifecycle ──────────────────────────────────────────────
+    async init() {
+      await Promise.all([this.checkHealth(), this.reloadAll()]);
+      this._timer = setInterval(() => {
+        if (this.autoRefresh && !this.isSearchMode) {
+          this.silentRefresh();
+        }
+        this.checkHealth();
+      }, 5000);
+    },
+
+    // ── API calls ──────────────────────────────────────────────
+    async checkHealth() {
+      try {
+        const r = await fetch('/api/health', { signal: AbortSignal.timeout(3000) });
+        this.health = r.ok;
+      } catch { this.health = false; }
+    },
+
+    async reloadAll() {
+      this.loading = true;
+      this.error = null;
+      this.offset = 0;
+      try {
+        const r = await fetch(`/api/v1/memories?limit=${this.pageSize}&offset=0`);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const body = await r.json();
+        this.memories = body.data ?? [];
+        this.canLoadMore = this.memories.length === this.pageSize;
+        this.lastUpdated = new Date().toLocaleTimeString();
+      } catch (e) {
+        this.error = `Could not load memories: ${e.message}`;
+      } finally {
+        this.loading = false;
+      }
+    },
+
+    async silentRefresh() {
+      try {
+        const r = await fetch(`/api/v1/memories?limit=${this.pageSize}&offset=0`);
+        if (!r.ok) return;
+        const body = await r.json();
+        this.memories = body.data ?? [];
+        this.canLoadMore = this.memories.length === this.pageSize;
+        this.lastUpdated = new Date().toLocaleTimeString();
+      } catch {}
+    },
+
+    async loadMore() {
+      this.offset += this.pageSize;
+      try {
+        const r = await fetch(`/api/v1/memories?limit=${this.pageSize}&offset=${this.offset}`);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const body = await r.json();
+        const page = body.data ?? [];
+        this.memories = [...this.memories, ...page];
+        this.canLoadMore = page.length === this.pageSize;
+      } catch (e) {
+        this.error = e.message;
+        this.offset -= this.pageSize;
+      }
+    },
+
+    async doSearch() {
+      const q = this.searchQuery.trim();
+      if (!q) { this.clearSearch(); return; }
+      this.loading = true;
+      this.error = null;
+      this.isSearchMode = true;
+      this.activeQuery = q;
+      this.selectedTag = '';
+      try {
+        const r = await fetch('/api/v1/memories/search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: q, limit: 20 }),
+        });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const body = await r.json();
+        this.searchResults = body.data ?? [];
+      } catch (e) {
+        this.error = `Search failed: ${e.message}`;
+      } finally {
+        this.loading = false;
+      }
+    },
+
+    clearSearch() {
+      this.isSearchMode = false;
+      this.searchQuery = '';
+      this.activeQuery = '';
+      this.searchResults = [];
+    },
+
+    toggleTag(name) {
+      this.selectedTag = this.selectedTag === name ? '' : name;
+    },
+
+    promptDelete(id) { this.pendingDelete = id; },
+
+    async confirmDelete() {
+      const id = this.pendingDelete;
+      this.pendingDelete = null;
+      try {
+        const r = await fetch(`/api/v1/memories/${id}`, { method: 'DELETE' });
+        if (!r.ok && r.status !== 204) throw new Error(`HTTP ${r.status}`);
+        this.memories = this.memories.filter(m => m.id !== id);
+        this.searchResults = this.searchResults.filter(s => (s.memory?.id ?? s.id) !== id);
+      } catch (e) {
+        this.error = `Delete failed: ${e.message}`;
+      }
+    },
+
+    // ── computed ───────────────────────────────────────────────
+    get displayList() {
+      if (this.isSearchMode) return this.searchResults;
+      let list = this.memories;
+      if (this.selectedTag) list = list.filter(m => (m.tags ?? []).includes(this.selectedTag));
+      return list;
+    },
+
+    get tagCloud() {
+      const counts = {};
+      this.memories.forEach(m => (m.tags ?? []).forEach(t => counts[t] = (counts[t] ?? 0) + 1));
+      return Object.entries(counts)
+        .sort(([, a], [, b]) => b - a)
+        .slice(0, 24)
+        .map(([name, count]) => ({ name, count }));
+    },
+
+    get totalCount()     { return this.memories.length; },
+    get uniqueTagCount() { return new Set(this.memories.flatMap(m => m.tags ?? [])).size; },
+    get withCmdCount()   { return this.memories.filter(m => m.cmd).length; },
+
+    // ── item accessors (handles both Memory and SearchResult shapes) ──
+    itemID(item)        { return item.memory ? item.memory.id        : item.id; },
+    itemContent(item)   { return item.memory ? item.memory.content   : item.content; },
+    itemSummary(item)   { return item.memory ? item.memory.summary   : item.summary; },
+    itemTags(item)      { return item.memory ? (item.memory.tags ?? []) : (item.tags ?? []); },
+    itemCmd(item)       { return item.memory ? item.memory.cmd       : item.cmd; },
+    itemCreatedAt(item) { return item.memory ? item.memory.created_at : item.created_at; },
+
+    relativeTime(ts) {
+      if (!ts) return '';
+      const diff = Date.now() - new Date(ts);
+      if (diff < 60_000)     return 'just now';
+      if (diff < 3_600_000)  return `${Math.floor(diff / 60_000)}m ago`;
+      if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
+      return new Date(ts).toLocaleDateString();
+    },
+  };
+}
+</script>
+</body>
+</html>
